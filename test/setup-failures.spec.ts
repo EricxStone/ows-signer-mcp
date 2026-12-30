@@ -28,7 +28,7 @@ describe("setup after an earlier successful run", () => {
   afterEach(() => h.close());
 
   describe("failures (S31)", () => {
-    const ALL: Answers = [...OPEN, UNLISTED.evm, "", "", "", ...KEEP_LIMITS, "yes", "yes"];
+    const ALL: Answers = [...OPEN, "", UNLISTED.evm, "", "", "", "", ...KEEP_LIMITS, "yes", "yes"];
     const expectWhole = async () => {
       await expect(readRules(h.paths.rules)).resolves.toBeDefined();
       expect(await h.text(h.paths.wallet)).toBe(before);

@@ -1,6 +1,8 @@
 import type { ChainId } from "../config/chains.js";
 
 export type RefusalReason =
+  | "unsupported_chain"
+  | "chain_needs_setup"
   | "undecodable"
   | "not_canonical"
   | "already_signed"

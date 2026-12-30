@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
 import { Interface, MaxUint256, Transaction, ZeroAddress, concat, encodeRlp, toBeHex, type TransactionLike } from "ethers";
-import { EVM_CHAIN_IDS, chainById, type ChainId } from "../src/config/chains.js";
+import { CHAINS, type ChainId } from "../src/config/chains.js";
 import { ows } from "./fixtures/ows.js";
-import { LISTED, UNLISTED, chainSettings, rulesFile } from "./fixtures/rules.js";
+import { ADDED_CHAIN, LISTED, UNLISTED, addedChain, chainSettings, rulesFile } from "./fixtures/rules.js";
 import { startSigner, type SignerHarness } from "./fixtures/signer.js";
 import { PASSPHRASE, createTestVault, removeTestVault, type TestVault } from "./fixtures/vault.js";
 
@@ -83,12 +83,49 @@ describe("EVM transactions", () => {
     expect(Object.keys(shapes(LISTED.evm))).toEqual(shapeNames);
   });
 
-  describe.each(EVM_CHAIN_IDS)("automatic on %s (S1)", (id) => {
+  describe.each(CHAINS.filter((chain) => chain.family === "evm"))("automatic on $id (S1)", ({ id, evmChainId }) => {
     it.each(shapeNames)("%s", async (name) => {
-      const unsigned = build({ ...shapes(LISTED.evm)[name], chainId: chainById(id).evmChainId });
+      const unsigned = build({ ...shapes(LISTED.evm)[name], chainId: evmChainId ?? 0n });
       expectSigned(await signer.sign(id, unsigned), unsigned);
       expect(signer.approver.shown).toHaveLength(0);
       expect((await signer.log())[0]).toMatchObject({ decision: "auto", chain: id });
+    });
+  });
+
+  describe("an added chain", () => {
+    const send = (amount: bigint) =>
+      build({ to: addedChain.usdc, data: erc20.encodeFunctionData("transfer", [LISTED.evm, amount]), chainId: 56 });
+    const HALF_18 = 5n * 10n ** 17n;
+
+    it("is refused until the rules have it", async () => {
+      expect(await signer.sign(ADDED_CHAIN, send(HALF_18))).toMatchObject({ status: "refused", reason: "unsupported_chain" });
+    });
+
+    it("is refused, without using the budget, until setup has made a token for it", async () => {
+      await signer.setRules({ chains: { ...chainSettings, "eip155:137": addedChain } });
+      const unsigned = build({ to: LISTED.evm, value: 1n, chainId: 137 });
+      expect(await signer.sign("eip155:137", unsigned)).toMatchObject({ status: "refused", reason: "chain_needs_setup" });
+      await expect(signer.budget()).rejects.toThrow("ENOENT");
+    });
+
+    it("uses its own USDC decimals, coin and price", async () => {
+      await signer.setRules({ chains: { ...chainSettings, [ADDED_CHAIN]: addedChain } });
+      const unsigned = send(HALF_18);
+      expectSigned(await signer.sign(ADDED_CHAIN, unsigned), unsigned);
+      expect((await signer.log())[0]).toMatchObject({ decision: "auto", amount: "0.5", fee: "0.0001 XYZ", usd: "0.5001 USD" });
+      expect(signer.prices.asked).toEqual(["some-coin"]);
+    });
+
+    it("asks at 1 USD of its USDC, rounding up", async () => {
+      await signer.setRules({ chains: { ...chainSettings, [ADDED_CHAIN]: addedChain } });
+      expect((await signer.sign(ADDED_CHAIN, send(10n ** 18n - 1n))).status).toBe("denied");
+      expect(signer.approver.shown[0]?.body).toContain("the amount is not under your 1.00 USD limit");
+    });
+
+    it("refuses a transaction made for another chain", async () => {
+      await signer.setRules({ chains: { ...chainSettings, [ADDED_CHAIN]: addedChain } });
+      const other = build({ to: LISTED.evm, value: 1n, chainId: 8453 });
+      expect(await signer.sign(ADDED_CHAIN, other)).toMatchObject({ status: "refused", reason: "chain_mismatch" });
     });
   });
 

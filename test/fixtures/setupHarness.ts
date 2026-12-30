@@ -11,7 +11,8 @@ export const PASS = "correct horse battery";
 export const CREATE: Answers = ["", "yes", PASS, PASS];
 export const OPEN: Answers = ["", PASS];
 export const KEEP_LIMITS: Answers = ["", "", "", ""];
-export const NOTHING: Answers = ["", "", "", ...KEEP_LIMITS];
+/** No added chain, no added address, no changed limit. */
+export const NOTHING: Answers = ["", "", "", "", "", ...KEEP_LIMITS];
 
 /** A finished starting point, copied for each test because making keys is slow on purpose. */
 export interface Template {

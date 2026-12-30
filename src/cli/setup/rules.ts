@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { parseRules } from "../../config/rules.js";
+import { parseRules, type Rules } from "../../config/rules.js";
 import { askChanges, confirmAllowAll } from "./askRules.js";
 import { SetupError } from "./errors.js";
 import { writePrivateFile } from "./files.js";
@@ -64,17 +64,17 @@ async function write(path: string, file: RulesFile, expected: string | undefined
   return text;
 }
 
-async function createRules(terminal: Terminal, path: string, example: RulesFile): Promise<void> {
+async function createRules(terminal: Terminal, path: string, example: RulesFile): Promise<Rules> {
   const file = withoutPlaceholders(example);
   terminal.print(`\nThere is no rules file yet. It will be ${path}`);
   const result = applyChanges(file, await askChanges(terminal, file));
   terminal.print(["", ...describeRules(result), ""].join("\n"));
   if (!(await confirm(terminal, "Write this rules file?"))) throw new SetupError("No rules file and no token were made.");
-  await write(path, result, undefined);
+  return parseRules(await write(path, result, undefined));
 }
 
-async function updateRules(terminal: Terminal, path: string, file: RulesFile, text: string): Promise<void> {
-  terminal.print(`\nUsing your rules file ${path}\nYou can add addresses and change limits here. To remove an address, stop and edit the file.`);
+async function updateRules(terminal: Terminal, path: string, file: RulesFile, text: string): Promise<Rules> {
+  terminal.print(`\nUsing your rules file ${path}\nYou can add chains and addresses and change limits here. To remove a chain or an address, stop and edit the file.`);
   const changes = await askChanges(terminal, file);
   const differences = describeChanges(file, changes);
   const updated = applyChanges(file, changes);
@@ -91,7 +91,9 @@ async function updateRules(terminal: Terminal, path: string, file: RulesFile, te
   await assertUnchanged(path, current);
   const everything = familiesAllowingAll(result);
   if (everything.length > 0 && !(await confirmAllowAll(terminal, everything))) throw stop();
+  return parseRules(current);
 }
 
-export const settleRules = (terminal: Terminal, path: string, { file, text }: LoadedRules): Promise<void> =>
+/** Returns the rules as written. */
+export const settleRules = (terminal: Terminal, path: string, { file, text }: LoadedRules): Promise<Rules> =>
   text !== undefined ? updateRules(terminal, path, file, text) : createRules(terminal, path, file);

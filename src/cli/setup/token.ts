@@ -15,6 +15,7 @@ export interface TokenDeps {
   vault: SetupVault;
   keychain: Keychain;
   walletPath: string;
+  owsChainIds: readonly string[];
   signal: AbortSignal;
   now(): number;
 }
@@ -72,7 +73,7 @@ async function issue(
   const expiresAt = new Date(createdAt + TOKEN_DAYS * DAY_MS).toISOString();
   const config = vault.describe(name, passphrase);
   signal.throwIfAborted();
-  vault.createPolicy(new Date(createdAt).toISOString(), expiresAt);
+  vault.createPolicy(new Date(createdAt).toISOString(), expiresAt, deps.owsChainIds);
   const created = vault.createKey(name, passphrase, expiresAt);
   const { id, token } = created;
   onCreated(created);
@@ -83,7 +84,7 @@ async function issue(
   }
   await keychain.store(token);
   signal.throwIfAborted();
-  await writePrivateFile(walletPath, `${JSON.stringify({ version: 1, ...config }, null, 2)}\n`);
+  await writePrivateFile(walletPath, `${JSON.stringify({ version: 1, ...config, owsChainIds: deps.owsChainIds }, null, 2)}\n`);
   return token;
 }
 

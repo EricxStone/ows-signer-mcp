@@ -8,7 +8,7 @@ Each transaction is decoded, then one of three things happens:
 - **You are asked** in a dialog on your screen showing what it does. Deny is the default, and no answer in 5 minutes means no.
 - **Refused**, when it cannot be read or is for another chain or account.
 
-Chains: Ethereum, Optimism, Base, Arbitrum, Solana and XRPL, mainnet only. Assets: the native coin and USDC. Typed data (EIP-712) and legacy EVM transactions always ask.
+Chains: Ethereum, Optimism, Base, Arbitrum, Solana, XRPL and [Stellar](#stellar). You can [add other EVM chains](#adding-evm-chains). It is meant for mainnets. Assets: the native coin and USDC. Typed data (EIP-712) and legacy EVM transactions always ask.
 
 ## Requirements
 
@@ -35,7 +35,7 @@ Chains: Ethereum, Optimism, Base, Arbitrum, Solana and XRPL, mainnet only. Asset
    It creates or opens an OWS wallet, writes your rules file, and stores a 30-day token in the macOS Keychain or the Linux keyring. Run it again to renew the token.
 
 3. If the wallet is new, back it up with the command setup prints. That command shows your passphrase and recovery phrase on screen.
-4. Send small amounts to the wallet. **Use a wallet made only for this.** Its balance is the most you can lose at any moment. USDC on XRPL also needs a trust line, which you approve in a dialog.
+4. Send small amounts to the wallet. **Use a wallet made only for this.** Its balance is the most you can lose at any moment. USDC on XRPL and Stellar also needs a trust line, which you approve in a dialog.
 5. Register the server, in one of two ways:
    - **With `sbx`:** run the two commands setup prints. Registering makes it available to every sandbox that can attach host servers.
    - **Directly on your computer:** run this in the project where you want it, after reading [Without a sandbox](#without-a-sandbox):
@@ -93,10 +93,39 @@ Rules are in `~/.config/ows-signer-mcp/rules.json`. Setup writes the file, or yo
 
 | Setting | Meaning |
 |---|---|
-| `allowedAddresses` | One list for each of `evm`, `solana` and `xrpl`. An empty list means every request asks. |
+| `allowedAddresses` | One list for each of `evm`, `solana`, `xrpl` and `stellar`. An empty list means every request asks. |
 | `limits` | USD limits for signing without asking: amount and network fee per transaction, total per hour, and total until you reset. Setup suggests $1, $1, $10 and $50. There is no maximum, so set them to what you can afford to lose. A request must fit within all four. |
-| `chains` | The USDC contract or issuer on each chain. |
+| `chains` | The USDC contract or issuer on each chain, and any EVM chains you added. |
 | `solanaLookupTable` | Optional: `address` and all `entries`, in order. Transactions that use any other table are refused. Setup does not ask for it. |
+
+### Adding EVM chains
+
+`npm run setup` asks which EVM chains to add. Polygon, BNB Chain, Avalanche, Unichain and Linea are ready to pick by name. For any other, type its chain id and answer five questions. You can also add it to `rules.json` yourself:
+
+```json
+"eip155:137": {
+  "name": "Polygon",
+  "native": "POL",
+  "priceId": "polygon-ecosystem-token",
+  "usdc": "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359",
+  "usdcDecimals": 6
+}
+```
+
+`priceId` is the "API ID" on the coin's CoinGecko page. A wrong `priceId` or `usdcDecimals` makes your USD limits wrong, so check both. USDC on BNB Chain has 18 decimals, not 6, and is a token issued by Binance, not by Circle. The signer counts every USDC as $1.
+
+- **Run setup after editing the file by hand.** The token only signs on the chains that were in the file when it was made, and others are refused with `chain_needs_setup`. Then load the server again.
+- **Your `evm` address list covers every EVM chain.** A contract at one address may not exist, or may belong to someone else, on another chain. Money sent to it there can be lost.
+- To remove a chain, delete its entry and run setup again.
+
+### Stellar
+
+A new rules file has Stellar on. If yours was made before Stellar was supported, `npm run setup` offers to add it. XLM and USDC payments follow your list and limits. Swaps (path payments), trust lines, new accounts and everything else ask. Smart contract calls and fee bumps are refused.
+
+- **The address is not the one a Stellar wallet app makes from your recovery phrase.** OWS has no Stellar support, so the signer uses the wallet's Solana key. To move funds without the signer, run `npm run stellar-secret` in your own terminal and import the key it shows into a Stellar wallet app. That key also controls the wallet's Solana funds.
+- **Fund it with a few XLM first.** Stellar locks 1 XLM in every account, plus 0.5 XLM for each trust line.
+- A payment is signed without asking only if it expires within an hour and has no other conditions. The dialog shows when each transaction is valid.
+- Muxed (`M...`) recipients always ask, and cannot be listed. A transaction from any other source account is refused, and so are old (v0) and already signed envelopes. An operation that acts for another account asks.
 
 **Check every address against a source you trust.** Setup only checks the format. A listed address is allowed as a recipient, as a spender and as a contract to call. A listed Solana program gets the wallet's signature, so it can move everything in the wallet.
 
@@ -106,12 +135,12 @@ Rules are in `~/.config/ows-signer-mcp/rules.json`. Setup writes the file, or yo
 
 | Tool | Input | Result |
 |---|---|---|
-| `ows_get_address` | none | The three addresses |
+| `ows_get_address` | none | The address for each kind of chain in use |
 | `ows_sign_transaction` | `chain`, `transaction` | `requestId` |
 | `ows_sign_typed_data` | `chain`, `typedData` | `requestId` |
 | `ows_get_result` | `requestId`, `waitSeconds` (0 to 20) | The status, then the signed transaction |
 
-Send unsigned transactions: EVM as `0x` hex, Solana as base64 of the full transaction with empty signatures, XRPL as binary-codec hex without `SigningPubKey`. Results are kept for 10 minutes.
+`chain` is `eip155:` and the chain id (`eip155:8453` for Base), `solana:mainnet`, `xrpl:mainnet` or `stellar:mainnet`. Send unsigned transactions: EVM as `0x` hex, Solana as base64 of the full transaction with empty signatures, XRPL as binary-codec hex without `SigningPubKey`, Stellar as base64 XDR of the envelope without signatures. Results are kept for 10 minutes.
 
 ## Everything has started asking
 
@@ -123,7 +152,7 @@ npm run reset-budget
 
 ## If you suspect misuse
 
-Do not top up the wallet. Signatures already given out stay valid whatever you do to the token, the limits or the server. Run setup with a **new wallet name**. The signer then uses only the new wallet, so to move what is left, import the old wallet's recovery phrase into another wallet app. Never fund the old one again.
+Do not top up the wallet. Signatures already given out stay valid whatever you do to the token, the limits or the server. Run setup with a **new wallet name**. The signer then uses only the new wallet, so to move what is left, import the old wallet's recovery phrase into another wallet app. For Stellar, run `npm run stellar-secret -- OLD_WALLET_NAME` instead. Never fund the old one again.
 
 ## After every sbx upgrade
 
@@ -147,7 +176,7 @@ The design relies on a sandbox being unable to change how this server starts. Th
 - Code you run on this computer, including code a sandbox edited, could change this project or your rules, or read the token. With the vault file, the token can unlock the wallet.
 - A Solana lookup table can be extended after you copy it. Transactions that use its new entries are refused.
 - Swaps on Ethereum mainnet often ask, because the fee can pass your fee limit ($1 by default).
-- On Optimism and Base, the fee shown leaves out the L1 data fee, usually cents.
+- On Optimism, Base, Unichain and other rollups that charge one, the fee shown leaves out the L1 data fee, usually cents.
 - Deleting the budget file resets the totals.
 
 ## Development

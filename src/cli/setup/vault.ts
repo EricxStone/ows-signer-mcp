@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { recoverXrplPublicKey } from "../../chains/xrpl/publicKey.js";
-import { CHAINS } from "../../config/chains.js";
 import { vaultAddresses, type WalletConfig } from "../../config/wallet.js";
 import { ows } from "../../signer/sdk.js";
 
@@ -28,8 +27,9 @@ export interface SetupVault {
   hasWallet(name: string): boolean;
   createWallet(name: string, passphrase: string): void;
   opensWith(name: string, passphrase: string): boolean;
-  describe(name: string, passphrase: string): WalletConfig;
-  createPolicy(createdAt: string, expiresAt: string): void;
+  describe(name: string, passphrase: string): Omit<WalletConfig, "owsChainIds">;
+  /** The token made next can sign on these chains only. */
+  createPolicy(createdAt: string, expiresAt: string, owsChainIds: readonly string[]): void;
   createKey(wallet: string, passphrase: string, expiresAt: string): { id: string; token: string };
   setupKeys(): SetupKey[];
   revoke(id: string): void;
@@ -57,7 +57,7 @@ export function createSetupVault(path: string): SetupVault {
       const addresses = vaultAddresses(name, path);
       return { name, addresses, xrplPublicKey: recoverXrplPublicKey(PROBE_DIGEST, probe(name, passphrase), addresses.xrpl) };
     },
-    createPolicy: (createdAt, expiresAt) =>
+    createPolicy: (createdAt, expiresAt, owsChainIds) =>
       ows.createPolicy(
         JSON.stringify({
           id: SETUP_NAME,
@@ -65,7 +65,7 @@ export function createSetupVault(path: string): SetupVault {
           version: 1,
           created_at: createdAt,
           rules: [
-            { type: "allowed_chains", chain_ids: CHAINS.map((chain) => chain.owsId) },
+            { type: "allowed_chains", chain_ids: owsChainIds },
             { type: "expires_at", timestamp: expiresAt },
           ],
           action: "deny",

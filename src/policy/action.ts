@@ -43,6 +43,8 @@ export interface DecodeContext {
   chain: Chain;
   rules: Rules;
   wallet: WalletConfig;
+  /** Milliseconds since 1970. */
+  now: number;
 }
 export type Decoder = (payload: string, context: DecodeContext) => Promise<Decoded>;
 export interface Decoders {

@@ -1,7 +1,9 @@
 import { isPlaceholder, isValidAddress } from "../../config/addresses.js";
 import { FAMILIES, type Family } from "../../config/chains.js";
 import { ANY_ADDRESS, LIMIT_KEYS, LIMIT_RULE, parseUsd, type LimitKey } from "../../config/rules.js";
-import { FAMILY_NAMES, LIMIT_NAMES, includesAddress, type RulesChanges, type RulesFile } from "./rulesFile.js";
+import { STELLAR_PRESET } from "../../config/stellarPreset.js";
+import { askChains } from "./askChains.js";
+import { FAMILY_NAMES, listOf, usesStellar, LIMIT_NAMES, includesAddress, type RulesChanges, type RulesFile } from "./rulesFile.js";
 import type { Terminal } from "./terminal.js";
 
 export const ALLOW_ALL = "allow all";
@@ -45,13 +47,21 @@ async function askLimit(terminal: Terminal, key: LimitKey, current: string): Pro
   return askLimit(terminal, key, current);
 }
 
+async function askStellar(terminal: Terminal): Promise<boolean> {
+  terminal.print("Stellar is off. It would use this wallet's Solana key, so its address is not the one a Stellar wallet makes from your recovery phrase.");
+  return (await terminal.ask('Type "yes" to add Stellar (Enter to skip): ')).trim() === "yes";
+}
+
 export async function askChanges(terminal: Terminal, file: RulesFile): Promise<RulesChanges> {
+  const chains = await askChains(terminal, file);
+  const stellar = !usesStellar(file) && (await askStellar(terminal)) ? STELLAR_PRESET : undefined;
+  const families = FAMILIES.filter((family) => family !== "stellar" || stellar || usesStellar(file));
   terminal.print("Check every address yourself: setup only checks its format.");
-  const added: Record<Family, string[]> = { evm: [], solana: [], xrpl: [] };
-  for (const family of FAMILIES) added[family] = await askAddresses(terminal, family, file.allowedAddresses[family]);
+  const added: Record<Family, string[]> = { evm: [], solana: [], xrpl: [], stellar: [] };
+  for (const family of families) added[family] = await askAddresses(terminal, family, listOf(file, family));
   terminal.print("Limits for signing without asking. Set them to what you can afford to lose; there is no maximum.");
   const answers: [LimitKey, string | undefined][] = [];
   for (const key of LIMIT_KEYS) answers.push([key, await askLimit(terminal, key, file.limits[key])]);
   const limits = Object.fromEntries(answers.filter(([, value]) => value !== undefined));
-  return { added, limits };
+  return { chains, stellar, added, limits };
 }

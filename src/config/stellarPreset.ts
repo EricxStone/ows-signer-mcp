@@ -1,0 +1,4 @@
+/** Circle's USDC on Stellar's public network. */
+export const STELLAR_PRESET = {
+  usdc: { code: "USDC", issuer: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN" },
+};

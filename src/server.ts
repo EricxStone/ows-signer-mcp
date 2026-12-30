@@ -23,7 +23,8 @@ export interface ServerDeps {
 }
 
 const warnAboutLists = (rules: Rules, warn: (line: string) => void): void => {
-  for (const family of FAMILIES) {
+  const used = new Set([...rules.chains.values()].map((chain) => chain.family));
+  for (const family of FAMILIES.filter((name) => used.has(name))) {
     const { any, listed } = rules.allowed[family];
     if (any) warn(`${family}: "${ANY_ADDRESS}" allows every address`);
     else if (listed.size === 0) warn(`${family}: the allowed list is empty, so every request asks`);
@@ -36,7 +37,8 @@ export async function createServer(deps: ServerDeps): Promise<McpServer> {
   if (!deps.token.startsWith(TOKEN_PREFIX)) throw new Error("No OWS token found; run setup");
   const wallet = await readWallet(walletPath);
   assertWalletMatchesVault(wallet, vaultPath);
-  warnAboutLists(await readRules(rulesPath), warn);
+  const startRules = await readRules(rulesPath);
+  warnAboutLists(startRules, warn);
 
   const decide = async (request: SignRequest): Promise<Outcome> => {
     let rules: Rules;
@@ -79,6 +81,7 @@ export async function createServer(deps: ServerDeps): Promise<McpServer> {
   registerTools(server, {
     store,
     wallet,
+    chains: [...startRules.chains.values()],
     submit: (request) => {
       spell.logged = false;
       void process(request).then((result) => store.finish(request.id, result));

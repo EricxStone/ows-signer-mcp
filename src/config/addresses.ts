@@ -1,4 +1,5 @@
 import { isAddress as isSolanaAddress } from "@solana/kit";
+import { StrKey } from "@stellar/stellar-sdk/base";
 import { isAddress as isEvmAddress } from "ethers";
 import { isValidClassicAddress } from "xrpl";
 import type { Family } from "./chains.js";
@@ -8,12 +9,14 @@ export const PLACEHOLDERS: Record<Family, string> = {
   evm: "0x0000000000000000000000000000000000000000",
   solana: "11111111111111111111111111111111",
   xrpl: "rrrrrrrrrrrrrrrrrrrrrhoLvTp",
+  stellar: "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
 };
 
 const validators: Record<Family, (value: string) => boolean> = {
   evm: (value) => /^0x[0-9a-fA-F]{40}$/.test(value) && isEvmAddress(value),
   solana: isSolanaAddress,
   xrpl: isValidClassicAddress,
+  stellar: (value) => StrKey.isValidEd25519PublicKey(value),
 };
 
 export const isValidAddress = (family: Family, value: string): boolean => validators[family](value);

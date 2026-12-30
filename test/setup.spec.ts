@@ -24,7 +24,7 @@ describe("setup", () => {
 
   describe("first run (S27)", () => {
     it("creates the wallet, the rules, the policy and a token bound to it", async () => {
-      const result = await h.run([...CREATE, LISTED.evm, UNLISTED.evm, "", LISTED.solana, "", "", ...KEEP_LIMITS, "yes"]);
+      const result = await h.run([...CREATE, "", LISTED.evm, UNLISTED.evm, "", LISTED.solana, "", "", "", ...KEEP_LIMITS, "yes"]);
       expect(result).toMatchObject({ code: 0, unused: 0 });
 
       const rules = await readRules(h.paths.rules);
@@ -40,7 +40,7 @@ describe("setup", () => {
       const [key] = ows.listApiKeys(h.vaultPath);
       expect(key.policy_ids).toEqual(["ows-signer-mcp"]);
       const [policy] = ows.listPolicies(h.vaultPath);
-      expect(policy.rules[0].chain_ids).toEqual(CHAINS.map((chain) => chain.owsId));
+      expect(policy.rules[0].chain_ids).toEqual([...new Set(CHAINS.map((chain) => chain.owsId))]);
       const days = (Date.parse(policy.rules[1].timestamp) - Date.now()) / 86_400_000;
       expect(days).toBeGreaterThan(29.9);
       expect(days).toBeLessThanOrEqual(30);
@@ -154,8 +154,10 @@ describe("setup", () => {
     it("asks again for bad addresses and limits, and writes lower and higher limits", async () => {
       const result = await h.run([
         ...CREATE,
+        "",
         "0x123", PLACEHOLDERS.evm, LISTED.solana, LISTED.evm, LISTED.evm, "",
         LISTED.evm, "",
+        "",
         "",
         "0", "abc", "-1", "1000000000", "0.5", "3", "5", "200",
         "yes",
@@ -165,6 +167,29 @@ describe("setup", () => {
       expect([...rules.allowed.evm.listed]).toEqual([LISTED.evm]);
       expect(rules.allowed.solana.listed.size).toBe(0);
       expect(rules.limits).toEqual({ amount: 500_000n, fee: 3_000_000n, hour: 5_000_000n, total: 200_000_000n });
+    });
+
+    it("adds preset and custom EVM chains, and lets the token sign on them", async () => {
+      const result = await h.run([
+        ...CREATE,
+        "nonsense", "base", "8453", "polygon", "137", "eip155:56",
+        "100", "Gnosis", "xDAI", "Not An Id", "xdai", "0x12", LISTED.evm, "six", "6",
+        "250", "Fantom", "",
+        "",
+        ...NOTHING.slice(1),
+        "yes",
+      ]);
+      expect(result).toMatchObject({ code: 0, unused: 0 });
+      const { chains } = await readRules(h.paths.rules);
+      expect([...chains.keys()].slice(CHAINS.length).sort()).toEqual(["eip155:100", "eip155:137", "eip155:56"]);
+      expect((await readWallet(h.paths.wallet)).owsChainIds).toEqual([...new Set([...chains.values()].map((chain) => chain.owsId))]);
+      expect(chains.get("eip155:56")?.usdcDecimals).toBe(18);
+      expect(chains.get("eip155:100")).toMatchObject({ name: "Gnosis", native: { symbol: "xDAI", priceId: "xdai" }, usdcDecimals: 6 });
+      expect(result.output).toContain("covers these chains too");
+      const digest = `0x${"22".repeat(32)}`;
+      const sign = (chain: string) => ows.signHash("squid-test", chain, digest, h.security.stored, 0, h.vaultPath).signature;
+      expect(sign("eip155:137")).toMatch(/^[0-9a-f]+$/);
+      expect(() => sign("eip155:250")).toThrow();
     });
 
     it.each(["", "y", "YES", "no"])("writes nothing on %j", async (answer) => {

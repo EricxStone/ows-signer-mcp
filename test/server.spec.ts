@@ -71,7 +71,7 @@ describe("server", () => {
       ["ows_sign_transaction", { ...TX, transaction: ["0x02"] }],
       ["ows_sign_transaction", { ...TX, transaction: { a: 1 } }],
       ["ows_sign_transaction", { ...TX, transaction: "a".repeat(32_769) }],
-      ["ows_sign_transaction", { ...TX, chain: "eip155:11155111" }],
+      ["ows_sign_transaction", { ...TX, chain: "sepolia" }],
       ["ows_sign_transaction", { ...TX, passphrase: "x" }],
       ["ows_sign_transaction", { ...TX, index: 1 }],
       ["ows_sign_transaction", { ...TX, rpcUrl: "http://x" }],

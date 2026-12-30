@@ -52,9 +52,10 @@ export async function runSetup(deps: SetupDeps): Promise<number> {
     const rules = await loadRules(paths.rules, paths.example);
     const wallet = await openWallet(terminal, vault, signal);
     signal.throwIfAborted();
-    await settleRules(terminal, paths.rules, rules);
+    const { chains } = await settleRules(terminal, paths.rules, rules);
+    const owsChainIds = [...new Set([...chains.values()].map((chain) => chain.owsId))];
     signal.throwIfAborted();
-    await renewToken(wallet, { vault, keychain, walletPath: paths.wallet, signal, now });
+    await renewToken(wallet, { vault, keychain, walletPath: paths.wallet, owsChainIds, signal, now });
     terminal.print(nextSteps(paths.server));
     return 0;
   } catch (error) {

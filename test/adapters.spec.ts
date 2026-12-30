@@ -46,11 +46,7 @@ describe("osascript dialog (S13)", () => {
 describe("CoinGecko prices", () => {
   const clock = fakeClock();
   const seconds = clock.now() / 1000;
-  const body = {
-    ethereum: { usd: 2516.123456789, last_updated_at: seconds },
-    solana: { usd: 0.1, last_updated_at: seconds },
-    ripple: { usd: 2, last_updated_at: seconds },
-  };
+  const body = { ethereum: { usd: 2516.123456789, last_updated_at: seconds } };
   const source = (respond: () => Response) => {
     const urls: string[] = [];
     const prices = createCoinGeckoPrices(clock, async (url) => {
@@ -60,26 +56,30 @@ describe("CoinGecko prices", () => {
     return { prices, urls };
   };
 
-  it("reads all three with one request and caches for a minute", async () => {
+  it("caches each coin for a minute", async () => {
     const { prices, urls } = source(() => Response.json(body));
-    const eth = await prices.get("ETH");
+    const eth = await prices.get("ethereum");
     expect(eth.asOf).toBe(clock.now());
     expect(eth.usdE9 - 2_516_123_456_789n).toBeGreaterThanOrEqual(0n);
     expect(eth.usdE9 - 2_516_123_456_789n).toBeLessThanOrEqual(1n);
-    expect((await prices.get("XRP")).usdE9).toBe(2_000_000_000n);
+    clock.advance(59_999);
+    await prices.get("ethereum");
     expect(urls).toHaveLength(1);
+    expect(new URL(urls[0] ?? "").searchParams.get("ids")).toBe("ethereum");
     expect(new URL(urls[0] ?? "").hostname).toBe("api.coingecko.com");
-    clock.advance(60_000);
-    await prices.get("SOL");
+    clock.advance(1);
+    await prices.get("ethereum");
     expect(urls).toHaveLength(2);
+    await expect(prices.get("solana")).rejects.toThrow("no price for solana");
+    expect(urls).toHaveLength(3);
   });
 
   it.each<[string, () => Response]>([
     ["an error status", () => new Response("no", { status: 429 })],
-    ["a missing coin", () => Response.json({ ethereum: body.ethereum })],
-    ["a text price", () => Response.json({ ...body, ripple: { usd: "2", last_updated_at: 1 } })],
+    ["a missing coin", () => Response.json({})],
+    ["a text price", () => Response.json({ ripple: { usd: "2", last_updated_at: 1 } })],
     ["broken JSON", () => new Response("{")],
   ])("fails on %s", async (_name, respond) => {
-    await expect(source(respond).prices.get("XRP")).rejects.toThrow();
+    await expect(source(respond).prices.get("ripple")).rejects.toThrow();
   });
 });

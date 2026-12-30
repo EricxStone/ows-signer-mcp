@@ -4,6 +4,7 @@ import { deriveAddress } from "xrpl";
 import { z } from "zod";
 import { isValidAddress, normalizeAddress } from "./addresses.js";
 import { CHAINS, FAMILIES, type Family } from "./chains.js";
+import { stellarAddressOf } from "../chains/stellar/address.js";
 import { ows } from "../signer/sdk.js";
 
 export interface WalletConfig {
@@ -11,6 +12,8 @@ export interface WalletConfig {
   addresses: Readonly<Record<Family, string>>;
   /** Compressed secp256k1 key, upper-case hex. */
   xrplPublicKey: string;
+  /** The chains the token can sign on, as OWS spells them. */
+  owsChainIds: readonly string[];
 }
 
 export class WalletError extends Error {
@@ -26,10 +29,13 @@ const walletSchema = z
   .strictObject({
     version: z.literal(1),
     name: z.string().min(1),
-    addresses: z.strictObject({ evm: addressOf("evm"), solana: addressOf("solana"), xrpl: addressOf("xrpl") }),
+    addresses: z.strictObject({ evm: addressOf("evm"), solana: addressOf("solana"), xrpl: addressOf("xrpl"), stellar: addressOf("stellar").optional() }),
     xrplPublicKey: z.string().regex(/^0[23][0-9A-F]{64}$/),
+    // Files made before chains could be added do not have it.
+    owsChainIds: z.array(z.string().max(60)).default(() => [...new Set(CHAINS.map((chain) => chain.owsId))]),
   })
-  .refine((file) => deriveAddress(file.xrplPublicKey) === file.addresses.xrpl, "XRPL key and address differ");
+  .refine((file) => deriveAddress(file.xrplPublicKey) === file.addresses.xrpl, "XRPL key and address differ")
+  .refine(({ addresses: { solana, stellar } }) => !stellar || stellar === stellarAddressOf(solana), "Stellar address differs");
 
 export async function readWallet(path: string): Promise<WalletConfig> {
   let json: unknown;
@@ -40,9 +46,9 @@ export async function readWallet(path: string): Promise<WalletConfig> {
   }
   const parsed = walletSchema.safeParse(json);
   if (!parsed.success) throw new WalletError("is invalid; run setup");
-  const { name, addresses, xrplPublicKey } = parsed.data;
+  const { name, addresses, xrplPublicKey, owsChainIds } = parsed.data;
   // Signatures are compared with the checksummed form.
-  return { name, addresses: { ...addresses, evm: getAddress(addresses.evm) }, xrplPublicKey };
+  return { name, addresses: { ...addresses, evm: getAddress(addresses.evm), stellar: stellarAddressOf(addresses.solana) }, xrplPublicKey, owsChainIds };
 }
 
 /** The wallet's own addresses as the vault reports them. */
@@ -54,7 +60,8 @@ export function vaultAddresses(name: string, vaultPath: string): Record<Family, 
     if (!account) throw new WalletError(`names a wallet without a ${family} account`);
     return account.address;
   };
-  return { evm: find("evm"), solana: find("solana"), xrpl: find("xrpl") };
+  const solana = find("solana");
+  return { evm: find("evm"), solana, xrpl: find("xrpl"), stellar: stellarAddressOf(solana) };
 }
 
 export function assertWalletMatchesVault(wallet: WalletConfig, vaultPath: string): void {

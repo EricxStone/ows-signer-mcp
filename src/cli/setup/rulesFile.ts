@@ -1,16 +1,23 @@
 import type { z } from "zod";
 import { isPlaceholder, normalizeAddress } from "../../config/addresses.js";
 import { FAMILIES, type Family } from "../../config/chains.js";
-import { ANY_ADDRESS, LIMIT_KEYS, type LimitKey, type XrplToken, type rulesSchema } from "../../config/rules.js";
+import { ANY_ADDRESS, LIMIT_KEYS, type AddedChain, type LimitKey, type StellarToken, type XrplToken, type rulesSchema } from "../../config/rules.js";
 
 /** The file as written, before the limits and lists are converted. */
 export type RulesFile = z.input<typeof rulesSchema>;
+export type AddedChains = Readonly<Record<string, AddedChain>>;
+export interface StellarSettings {
+  usdc: StellarToken;
+}
 export interface RulesChanges {
+  chains: AddedChains;
+  /** Set when Stellar is switched on. */
+  stellar?: StellarSettings | undefined;
   added: Readonly<Record<Family, readonly string[]>>;
   limits: Readonly<Partial<Record<LimitKey, string>>>;
 }
 
-export const FAMILY_NAMES: Record<Family, string> = { evm: "EVM", solana: "Solana", xrpl: "XRPL" };
+export const FAMILY_NAMES: Record<Family, string> = { evm: "EVM", solana: "Solana", xrpl: "XRPL", stellar: "Stellar" };
 export const LIMIT_NAMES: Record<LimitKey, string> = {
   amountUsd: "Amount per transaction (must be under)",
   feeUsd: "Network fee per transaction (at most)",
@@ -21,24 +28,40 @@ export const LIMIT_NAMES: Record<LimitKey, string> = {
 export const includesAddress = (family: Family, list: readonly string[], value: string): boolean =>
   list.some((entry) => normalizeAddress(family, entry) === normalizeAddress(family, value));
 
+/** A file made before Stellar was supported has no list for it. */
+export const listOf = (file: RulesFile, family: Family): readonly string[] => file.allowedAddresses[family] ?? [];
+export const usesStellar = (file: RulesFile): boolean => file.chains["stellar:mainnet"] !== undefined;
+
 export const familiesAllowingAll = (file: RulesFile): Family[] =>
-  FAMILIES.filter((family) => file.allowedAddresses[family].includes(ANY_ADDRESS));
+  FAMILIES.filter((family) => listOf(file, family).includes(ANY_ADDRESS));
 
 export const withoutPlaceholders = (file: RulesFile): RulesFile => {
-  const keep = (family: Family) => file.allowedAddresses[family].filter((value) => !isPlaceholder(family, value));
-  return { ...file, allowedAddresses: { evm: keep("evm"), solana: keep("solana"), xrpl: keep("xrpl") } };
+  const keep = (family: Family) => listOf(file, family).filter((value) => !isPlaceholder(family, value));
+  return { ...file, allowedAddresses: { evm: keep("evm"), solana: keep("solana"), xrpl: keep("xrpl"), stellar: keep("stellar") } };
 };
 
-export const applyChanges = (file: RulesFile, { added, limits }: RulesChanges): RulesFile => {
-  const join = (family: Family) => [...file.allowedAddresses[family], ...added[family]];
+export const applyChanges = (file: RulesFile, { chains, stellar, added, limits }: RulesChanges): RulesFile => {
+  const join = (family: Family) => [...listOf(file, family), ...added[family]];
+  const hasStellar = usesStellar(file) || stellar !== undefined;
   return {
     ...file,
+    chains: { ...file.chains, ...(stellar ? { "stellar:mainnet": stellar } : {}), ...chains } as RulesFile["chains"],
     limits: { ...file.limits, ...limits },
-    allowedAddresses: { evm: join("evm"), solana: join("solana"), xrpl: join("xrpl") },
+    allowedAddresses: {
+      evm: join("evm"),
+      solana: join("solana"),
+      xrpl: join("xrpl"),
+      ...(hasStellar || file.allowedAddresses.stellar ? { stellar: join("stellar") } : {}),
+    },
   };
 };
 
-export const describeChanges = (file: RulesFile, { added, limits }: RulesChanges): string[] => [
+const describeChain = (id: string, { name, native, priceId, usdc, usdcDecimals }: AddedChain): string =>
+  `${name} (${id}): coin ${native}, price "${priceId}", USDC ${usdc} with ${usdcDecimals} decimals`;
+
+export const describeChanges = (file: RulesFile, { chains, stellar, added, limits }: RulesChanges): string[] => [
+  ...(stellar ? [`  + Stellar: USDC issued by ${stellar.usdc.issuer}`] : []),
+  ...Object.entries(chains).map(([id, chain]) => `  + EVM chain ${describeChain(id, chain)}`),
   ...FAMILIES.flatMap((family) => added[family].map((value) => `  + ${FAMILY_NAMES[family]} address ${value}`)),
   ...LIMIT_KEYS.flatMap((key) =>
     limits[key] === undefined ? [] : [`  ${LIMIT_NAMES[key]}: ${file.limits[key]} -> ${limits[key]} USD`],
@@ -57,12 +80,15 @@ function describeList(family: Family, values: readonly string[]): string[] {
 export const describeRules = (file: RulesFile): string[] => [
   "Limits in USD for signing without asking:",
   ...LIMIT_KEYS.map((key) => `  ${LIMIT_NAMES[key]}: ${file.limits[key]}`),
-  "USDC:",
-  ...(Object.entries(file.chains) as [string, { usdc: string | XrplToken }][]).map(([chain, { usdc }]) =>
-    typeof usdc === "string" ? `  ${chain}: ${usdc}` : `  ${chain}: ${usdc.currency}, issuer ${usdc.issuer}`,
-  ),
+  "Chains and their USDC:",
+  ...(Object.entries(file.chains) as [string, { usdc: string | XrplToken | StellarToken } | AddedChain][]).map(([id, chain]) => {
+    if ("name" in chain) return `  ${describeChain(id, chain)}`;
+    const { usdc } = chain;
+    if (typeof usdc === "string") return `  ${id}: ${usdc}`;
+    return `  ${id}: ${"code" in usdc ? usdc.code : usdc.currency}, issuer ${usdc.issuer}`;
+  }),
   "Allowed addresses:",
-  ...FAMILIES.flatMap((family) => describeList(family, file.allowedAddresses[family])),
+  ...FAMILIES.filter((family) => family !== "stellar" || usesStellar(file)).flatMap((family) => describeList(family, listOf(file, family))),
   ...(file.solanaLookupTable
     ? [
         `Solana lookup table ${file.solanaLookupTable.address}:`,

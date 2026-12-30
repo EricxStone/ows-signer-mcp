@@ -3,8 +3,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { signerPaths } from "../src/config/paths.js";
+import { EVM_PRESETS } from "../src/config/evmPresets.js";
 import { readRules } from "../src/config/rules.js";
-import { LISTED, chainSettings, rulesFile } from "./fixtures/rules.js";
+import { ADDED_CHAIN, LISTED, addedChain, chainSettings, rulesFile } from "./fixtures/rules.js";
 
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 const ZERO_EVM = "0x0000000000000000000000000000000000000000";
@@ -47,6 +48,26 @@ describe("rules file", () => {
     });
   });
 
+  it("adds an EVM chain to the built-in ones", async () => {
+    const rules = await load(rulesFile({ chains: { ...chainSettings, [ADDED_CHAIN]: addedChain } }));
+    expect([...rules.chains.keys()]).toEqual([...Object.keys(chainSettings), ADDED_CHAIN]);
+    expect(rules.chains.get(ADDED_CHAIN)).toEqual({
+      id: ADDED_CHAIN,
+      owsId: ADDED_CHAIN,
+      family: "evm",
+      name: "Some Chain",
+      native: { symbol: "XYZ", decimals: 18, priceId: "some-coin" },
+      usdcDecimals: 18,
+      evmChainId: 56n,
+    });
+    expect(rules.usdc.tokens[ADDED_CHAIN]).toBe(addedChain.usdc);
+  });
+
+  it("has presets that pass the same checks", async () => {
+    const rules = await load(rulesFile({ chains: { ...chainSettings, ...EVM_PRESETS } }));
+    expect(Object.keys(EVM_PRESETS).every((id) => rules.chains.has(id))).toBe(true);
+  });
+
   it("accepts empty and placeholder-only lists, and never keeps a placeholder", async () => {
     const rules = await load(
       rulesFile({ allowedAddresses: { evm: [], solana: [SYSTEM_PROGRAM], xrpl: [ZERO_XRPL] } }),
@@ -81,6 +102,18 @@ describe("rules file", () => {
     ["a malformed XRPL address", rulesFile({ allowedAddresses: { ...lists, xrpl: [LISTED.evm] } })],
     ["an unknown key", rulesFile({ extra: true })],
     ["a missing chain", rulesFile({ chains: { "eip155:1": chainSettings["eip155:1"] } })],
+    ...Object.keys(addedChain).map((field): [string, unknown] => [
+      `an added chain without ${field}`,
+      rulesFile({ chains: { ...chainSettings, [ADDED_CHAIN]: { ...addedChain, [field]: undefined } } }),
+    ]),
+    ...(["eip155:0", "eip155:056", "solana:devnet", "polygon", "eip155:1234567890123456"] as const).map((id): [string, unknown] => [
+      `the chain id ${id}`,
+      rulesFile({ chains: { ...chainSettings, [id]: addedChain } }),
+    ]),
+    ["a built-in chain with new details", rulesFile({ chains: { ...chainSettings, "eip155:1": addedChain } })],
+    ["a chain name with a line break", rulesFile({ chains: { ...chainSettings, [ADDED_CHAIN]: { ...addedChain, name: "a\nb" } } })],
+    ["a price id that changes the URL", rulesFile({ chains: { ...chainSettings, [ADDED_CHAIN]: { ...addedChain, priceId: "a&ids=b" } } })],
+    ["fractional decimals", rulesFile({ chains: { ...chainSettings, [ADDED_CHAIN]: { ...addedChain, usdcDecimals: 6.5 } } })],
     ["a placeholder USDC value", rulesFile({ chains: { ...chainSettings, "eip155:1": { usdc: ZERO_EVM } } })],
     ["a table without entries", rulesFile({ solanaLookupTable: { address: TABLE, entries: [] } })],
     ["a placeholder table address", rulesFile({ solanaLookupTable: { address: SYSTEM_PROGRAM, entries: [TABLE] } })],

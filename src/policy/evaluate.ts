@@ -1,7 +1,7 @@
 import { createGate, type GateAnswer } from "../approval/gate.js";
 import { renderDialog } from "../approval/render.js";
 import type { Approver } from "../approval/types.js";
-import { chainById, type Chain } from "../config/chains.js";
+import type { Chain } from "../config/chains.js";
 import { explain } from "../explain.js";
 import type { Clock, DecisionEntry, Outcome, RefusalReason, Result } from "../requests/types.js";
 import type { Evaluate } from "../server.js";
@@ -55,7 +55,7 @@ export function createEvaluator({ decoders, prices, approver, clock, stateDir, w
   const priceAction = async ({ money }: DecodedAction, chain: Chain): Promise<Cost> => {
     if (!money) return { amount: 0n, fee: 0n };
     const price: Price | undefined = needsPrice(money)
-      ? await prices.get(chain.native.symbol).catch(() => undefined)
+      ? await prices.get(chain.native.priceId).catch(() => undefined)
       : undefined;
     return costOf(money, chain, price, clock.now());
   };
@@ -71,9 +71,12 @@ export function createEvaluator({ decoders, prices, approver, clock, stateDir, w
   };
 
   return async (request, { rules, wallet }) => {
-    const chain = chainById(request.chain);
+    const chain = rules.chains.get(request.chain);
+    if (!chain) return refused("unsupported_chain");
+    // OWS would refuse to sign, but only after the budget was used.
+    if (!wallet.owsChainIds.includes(chain.owsId)) return refused("chain_needs_setup");
     const decode = request.kind === "typed_data" ? decoders.typedData : decoders.transaction[chain.family];
-    const decoded = await decode(request.payload, { chain, rules, wallet }).catch((): Decoded => ({ refuse: "undecodable" }));
+    const decoded = await decode(request.payload, { chain, rules, wallet, now: clock.now() }).catch((): Decoded => ({ refuse: "undecodable" }));
     if ("refuse" in decoded) return refused(decoded.refuse);
 
     const { action } = decoded;

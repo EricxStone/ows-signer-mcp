@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { z } from "zod";
+import type { Chain } from "../config/chains.js";
 import type { WalletConfig } from "../config/wallet.js";
 import type { RequestStore } from "../requests/store.js";
 import type { SignRequest } from "../requests/types.js";
@@ -15,6 +16,8 @@ interface Reply {
 export interface ToolDeps {
   store: RequestStore;
   wallet: WalletConfig;
+  /** The chains in use when the server started. */
+  chains: readonly Chain[];
   /** Starts processing without waiting for it. */
   submit(request: SignRequest): void;
   /** Records a request turned away because too many are kept. */
@@ -32,7 +35,7 @@ const advertised = <S extends z.ZodType>(schema: S) => ({
   "~standard": { ...schema["~standard"], validate: (value: unknown) => ({ value }) },
 });
 
-export function registerTools(server: McpServer, { store, wallet, submit, rejectFull }: ToolDeps): void {
+export function registerTools(server: McpServer, { store, wallet, chains, submit, rejectFull }: ToolDeps): void {
   const register = <S extends z.ZodType>(
     name: string,
     description: string,
@@ -57,15 +60,19 @@ export function registerTools(server: McpServer, { store, wallet, submit, reject
     return reply({ requestId: id, status: "pending" });
   };
 
-  register("ows_get_address", "Get the signing wallet's EVM, Solana and XRPL addresses.", getAddressInput, () =>
-    reply(wallet.addresses),
+  const names = (list: readonly Chain[]) => list.map(({ id, name }) => `${id} (${name})`).join(", ");
+
+  register("ows_get_address", "Get the signing wallet's address for each kind of chain in use.", getAddressInput, () =>
+    reply(Object.fromEntries(Object.entries(wallet.addresses).filter(([family]) => chains.some((chain) => chain.family === family)))),
   );
 
   register(
     "ows_sign_transaction",
-    "Request a signature for an unsigned mainnet transaction. Returns a requestId at once; poll ows_get_result. " +
+    `Request a signature for an unsigned mainnet transaction. Chains: ${names(chains)}. ` +
+      "Returns a requestId at once; poll ows_get_result. " +
       "Small transfers and swaps to allowed addresses are signed automatically, anything else asks the user on their computer. " +
       "Nothing is broadcast. On EVM use type 2 (or 1): legacy transactions always ask. " +
+      "On Stellar, classic transactions only, expiring within an hour. " +
       "On Solana only the lookup table in the user's rules is accepted.",
     signTransactionInput,
     ({ chain, transaction }) => accept({ kind: "transaction", chain, payload: transaction }),
