@@ -6,7 +6,7 @@ import { assertWalletMatchesVault, readWallet, type WalletConfig } from "./confi
 import { explain } from "./explain.js";
 import { RequestStore } from "./requests/store.js";
 import type { Clock, Outcome, Result, SignRequest } from "./requests/types.js";
-import { TOKEN_PREFIX } from "./signer/sdk.js";
+import { TOKEN_PREFIX } from "./signer/token.js";
 import { registerTools } from "./tools/register.js";
 
 export type Evaluate = (request: SignRequest, context: { rules: Rules; wallet: WalletConfig }) => Promise<Outcome>;

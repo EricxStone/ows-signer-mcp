@@ -1,7 +1,7 @@
 {
   "name": "ows-signer-mcp",
   "version": "0.1.0",
-  "description": "macOS MCP server that signs small, allowed transactions with an OWS wallet without exposing its key",
+  "description": "MCP server for macOS and Linux that signs small, allowed transactions with an OWS wallet without exposing its key",
   "private": true,
   "license": "MIT",
   "type": "module",

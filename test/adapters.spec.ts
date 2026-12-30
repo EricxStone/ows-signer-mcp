@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
-import { createOsascriptApprover, type RunDialog } from "../src/approval/dialog.js";
+import { createOsascriptApprover } from "../src/approval/dialog.js";
+import type { RunDialog } from "../src/approval/runDialog.js";
 import { createCoinGeckoPrices } from "../src/policy/price.js";
 import { fakeClock } from "./fixtures/clock.js";
 

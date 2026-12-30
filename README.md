@@ -1,20 +1,21 @@
 # ows-signer-mcp
 
-An MCP server for macOS that lets Claude Code sign small transactions with an [OWS](https://github.com/open-wallet-standard/core) wallet, without giving it the key. Claude Code can run in a Docker sandbox (`sbx`, recommended) or directly on the Mac. The server only signs: it never broadcasts.
+An MCP server for macOS and Linux desktops that lets Claude Code sign small transactions with an [OWS](https://github.com/open-wallet-standard/core) wallet, without giving it the key. Claude Code can run in a Docker sandbox (`sbx`, recommended) or directly on your computer. The server only signs: it never broadcasts.
 
 Each transaction is decoded, then one of three things happens:
 
 - **Signed at once**, when it is a known shape, every address in it is on your allowed list, and it is within your limits.
-- **You are asked** in a macOS dialog showing what it does. Deny is the default, and no answer in 5 minutes means no.
+- **You are asked** in a dialog on your screen showing what it does. Deny is the default, and no answer in 5 minutes means no.
 - **Refused**, when it cannot be read or is for another chain or account.
 
 Chains: Ethereum, Optimism, Base, Arbitrum, Solana and XRPL, mainnet only. Assets: the native coin and USDC. Typed data (EIP-712) and legacy EVM transactions always ask.
 
 ## Requirements
 
-- macOS and Node 22.12 or later
+- Node 22.12 or later
+- macOS, or a Linux desktop with glibc, `zenity`, `secret-tool` and an unlocked keyring such as GNOME Keyring. On Debian and Ubuntu: `sudo apt install zenity libsecret-tools`
 - Optional: `sbx`, to keep the agent away from your files
-- This folder must be **outside every folder the agent can write to**, including folders a sandbox mounts. The server runs with your full permissions, so an agent that can edit it can run code on your Mac.
+- This folder must be **outside every folder the agent can write to**, including folders a sandbox mounts. The server runs with your full permissions, so an agent that can edit it can run code on your computer.
 
 ## Set up
 
@@ -31,25 +32,25 @@ Chains: Ethereum, Optimism, Base, Arbitrum, Solana and XRPL, mainnet only. Asset
    npm run setup
    ```
 
-   It creates or opens an OWS wallet, writes your rules file, and stores a 30-day token in the Keychain. Run it again to renew the token.
+   It creates or opens an OWS wallet, writes your rules file, and stores a 30-day token in the macOS Keychain or the Linux keyring. Run it again to renew the token.
 
 3. If the wallet is new, back it up with the command setup prints. That command shows your passphrase and recovery phrase on screen.
 4. Send small amounts to the wallet. **Use a wallet made only for this.** Its balance is the most you can lose at any moment. USDC on XRPL also needs a trust line, which you approve in a dialog.
 5. Register the server, in one of two ways:
    - **With `sbx`:** run the two commands setup prints. Registering makes it available to every sandbox that can attach host servers.
-   - **Directly on the Mac:** run this in the project where you want it, after reading [Without a sandbox](#without-a-sandbox):
+   - **Directly on your computer:** run this in the project where you want it, after reading [Without a sandbox](#without-a-sandbox):
 
      ```sh
      claude mcp add ows-signer -- node /path/to/ows-signer-mcp/dist/index.js
      ```
 
-A server that is already running keeps its old build and token. With `sbx`, run `sbx mcp unload ows-signer --sandbox NAME`, then `sbx mcp load ows-signer --sandbox NAME`; restarting the sandbox is not enough. On the Mac, restart Claude Code.
+A server that is already running keeps its old build and token. With `sbx`, run `sbx mcp unload ows-signer --sandbox NAME`, then `sbx mcp load ows-signer --sandbox NAME`; restarting the sandbox is not enough. Without `sbx`, restart Claude Code.
 
 ## Without a sandbox
 
-The signer still helps: the agent gets signatures instead of a key, every request is decoded and checked, and anything unusual asks you. How well it holds against a hijacked agent depends on what else that agent can reach. In an `sbx` sandbox your files are out of reach. On the Mac they are not, unless you restrict Claude Code:
+The signer still helps: the agent gets signatures instead of a key, every request is decoded and checked, and anything unusual asks you. How well it holds against a hijacked agent depends on what else that agent can reach. In an `sbx` sandbox your files are out of reach. Without one they are not, unless you restrict Claude Code:
 
-- The vault (`~/.ows`) together with the Keychain token can unlock the wallet, which skips the rules and the dialog.
+- The vault (`~/.ows`) together with the token in the Keychain or keyring can unlock the wallet, which skips the rules and the dialog.
 - Your rules, the budget file and this project decide what is signed without asking.
 
 Limiting Claude Code to a project folder is not enough by itself: its file rules do not stop every shell command, and its Bash sandbox lets commands read most files by default. Use both, in `~/.claude/settings.json`:
@@ -63,7 +64,8 @@ Limiting Claude Code to a project folder is not enough by itself: its file rules
       "Edit(~/.config/ows-signer-mcp/**)",
       "Edit(~/.local/state/ows-signer-mcp/**)",
       "Edit(~/path/to/ows-signer-mcp/**)",
-      "Bash(security *)"
+      "Bash(security *)",
+      "Bash(secret-tool *)"
     ]
   },
   "sandbox": {
@@ -75,6 +77,15 @@ Limiting Claude Code to a project folder is not enough by itself: its file rules
 ```
 
 Merge this into the settings you have, and check that `sandbox.excludedCommands` is empty. These settings follow the [Claude Code docs](https://code.claude.com/docs/en/sandboxing) but have not been tested with this signer. Hooks and other local MCP servers run outside that sandbox, so one that can read files or run commands can still reach the wallet.
+
+## Linux
+
+The signer has been tested on Debian 12 and 13 in a virtual display with GNOME Keyring, not yet on a real desktop. Windows is not supported, because OWS has no Windows version.
+
+- **Every dialog is refused:** the server may not have been told about your display. Add it when you register: `claude mcp add ows-signer -e DISPLAY="$DISPLAY" -e WAYLAND_DISPLAY="$WAYLAND_DISPLAY" -e XAUTHORITY="$XAUTHORITY" -- node ...`
+- **No desktop:** only requests within your rules are signed. The rest are refused, because nobody can be asked.
+- **Other keyrings:** only GNOME Keyring has been tested. Unlock yours before you run setup or start the server.
+- **Weaker than macOS:** any program you run can read an unlocked keyring, and on X11 it can also click the dialog for you.
 
 ## Your rules
 
@@ -133,7 +144,7 @@ The design relies on a sandbox being unable to change how this server starts. Th
 - With `"*"`, a native transfer that carries 32 bytes of data may be a call to an old contract.
 - A deposit without the memo its service needs can be signed and then never credited.
 - A deposit is not matched to its order, so an automatic deposit can pay for someone else's order.
-- Code you run on this Mac, including code a sandbox edited, could change this project or your rules, or read the Keychain token. With the vault file, the token can unlock the wallet.
+- Code you run on this computer, including code a sandbox edited, could change this project or your rules, or read the token. With the vault file, the token can unlock the wallet.
 - A Solana lookup table can be extended after you copy it. Transactions that use its new entries are refused.
 - Swaps on Ethereum mainnet often ask, because the fee can pass your fee limit ($1 by default).
 - On Optimism and Base, the fee shown leaves out the L1 data fee, usually cents.
@@ -146,7 +157,7 @@ npm test
 npm run typecheck
 ```
 
-Tests use throwaway wallets and made-up addresses, and never open your vault or Keychain.
+Tests use throwaway wallets and made-up addresses, and never open your vault, Keychain or keyring. `test/linux/run.sh` checks the real Linux dialog and keyring in a throwaway desktop session. Its header lists what it needs.
 
 ## License
 

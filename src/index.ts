@@ -1,10 +1,9 @@
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
-import { createOsascriptApprover } from "./approval/dialog.js";
 import { createDecoders } from "./chains/index.js";
 import { isMain } from "./cli/main.js";
 import { signerPaths } from "./config/paths.js";
 import { readWallet } from "./config/wallet.js";
-import { createKeychain } from "./keychain.js";
+import { UNSUPPORTED, currentPlatform, missingMessage } from "./platform.js";
 import { budgetIdle } from "./policy/budget.js";
 import { createEvaluator } from "./policy/evaluate.js";
 import { createCoinGeckoPrices } from "./policy/price.js";
@@ -15,10 +14,13 @@ import { createOwsSigner } from "./signer/ows.js";
 const warn = (line: string): void => console.error(`ows-signer: ${line}`);
 
 async function main(): Promise<void> {
-  if (process.platform !== "darwin") throw new Error("This signer runs on macOS only");
   const { home, vault, rules, wallet, state } = signerPaths();
-  const token = (await createKeychain(home).read()) ?? "";
-  const approver = createOsascriptApprover(home);
+  const platform = currentPlatform(home);
+  if (!platform) throw new Error(UNSUPPORTED);
+  const { keychain, approver, missing, hasDisplay } = platform;
+  if (missing.length > 0) throw new Error(missingMessage(missing));
+  if (!hasDisplay) warn("no display was passed on, so requests that need a dialog will be refused");
+  const token = (await keychain.read()) ?? "";
   const { name } = await readWallet(wallet);
   const server = await createServer({
     rulesPath: rules,

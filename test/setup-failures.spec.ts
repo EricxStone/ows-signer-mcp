@@ -74,6 +74,15 @@ describe("setup after an earlier successful run", () => {
       expectOneLiveKey(h);
     });
 
+    it("a locked store that looks empty keeps the key that was working", async () => {
+      const working = h.keys();
+      h.security.hidden = true;
+      expect((await h.run(ALL)).code).toBe(1);
+      expect(h.keys()).toEqual(working);
+      h.security.hidden = false;
+      expectOneLiveKey(h);
+    });
+
     it("a wallet file that cannot be written keeps the key the Keychain holds", async () => {
       const blocked = join(h.root, "file", "wallet.json");
       await writeFile(join(h.root, "file"), "");

@@ -34,7 +34,7 @@ async function askNewPassphrase(terminal: Terminal): Promise<string> {
 async function openExisting(terminal: Terminal, vault: SetupVault, name: string): Promise<OpenWallet> {
   if (vault.opensWith(name, "")) {
     throw new SetupError(
-      `Wallet "${name}" has an empty passphrase, so any program on this Mac can use it. Run setup again with a new wallet name.`,
+      `Wallet "${name}" has an empty passphrase, so any program on this computer can use it. Run setup again with a new wallet name.`,
     );
   }
   const passphrase = await terminal.askHidden(`Passphrase of "${name}" (hidden): `);

@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { signerPaths } from "../config/paths.js";
-import { createKeychain } from "../keychain.js";
+import { UNSUPPORTED, currentPlatform } from "../platform.js";
 import { isMain } from "./main.js";
 import { Interrupted } from "./setup/errors.js";
 import { runSetup } from "./setup/run.js";
@@ -15,10 +15,16 @@ async function main(): Promise<void> {
   const stop = () => interrupt.abort(new Interrupted());
   for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(name, stop);
   const paths = signerPaths();
+  const platform = currentPlatform(paths.home);
+  if (!platform) {
+    console.error(UNSUPPORTED);
+    process.exitCode = 1;
+    return;
+  }
   const terminal = createTerminal(interrupt);
   try {
     process.exitCode = await runSetup({
-      platform: process.platform,
+      missingTools: platform.missing,
       nodeVersion: process.versions.node,
       interactive,
       terminal,
@@ -30,7 +36,7 @@ async function main(): Promise<void> {
         server: fromHere("../index.js"),
       },
       vault: createSetupVault(paths.vault),
-      keychain: createKeychain(paths.home),
+      keychain: platform.keychain,
       now: Date.now,
     });
   } finally {

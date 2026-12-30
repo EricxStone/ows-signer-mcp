@@ -100,7 +100,7 @@ describe("setup", () => {
       expect(h.security.runs.filter(({ input }) => input !== "")).toEqual([]);
     };
     it.each<[string, Partial<SetupOptions>, string]>([
-      ["another system", { overrides: { platform: "linux" } }, "macOS"],
+      ["missing Linux tools", { overrides: { missingTools: ["/usr/bin/zenity"] } }, "/usr/bin/zenity"],
       ["an old Node", { overrides: { nodeVersion: "22.11.0" } }, "22.12"],
       ["an older major Node", { overrides: { nodeVersion: "20.19.0" } }, "22.12"],
       ["no terminal", { overrides: { interactive: false } }, "terminal"],

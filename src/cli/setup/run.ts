@@ -1,4 +1,5 @@
 import type { Keychain } from "../../keychain.js";
+import { missingMessage } from "../../platform.js";
 import { SetupError } from "./errors.js";
 import { loadRules, settleRules } from "./rules.js";
 import type { Terminal } from "./terminal.js";
@@ -9,7 +10,8 @@ import { openWallet } from "./wallet.js";
 const MIN_NODE = [22, 12] as const;
 
 export interface SetupDeps {
-  platform: string;
+  /** Programs this system still needs. */
+  missingTools: readonly string[];
   nodeVersion: string;
   interactive: boolean;
   terminal: Terminal;
@@ -20,10 +22,10 @@ export interface SetupDeps {
   now(): number;
 }
 
-function checkMachine({ platform, nodeVersion, interactive }: SetupDeps): void {
+function checkMachine({ missingTools, nodeVersion, interactive }: SetupDeps): void {
   const [major = 0, minor = 0] = nodeVersion.split(".").map(Number);
   const [minMajor, minMinor] = MIN_NODE;
-  if (platform !== "darwin") throw new SetupError("This signer runs on macOS only.");
+  if (missingTools.length > 0) throw new SetupError(`${missingMessage(missingTools)}.`);
   if (major < minMajor || (major === minMajor && minor < minMinor)) {
     throw new SetupError(`Node ${MIN_NODE.join(".")} or later is needed. This is ${nodeVersion}.`);
   }
@@ -39,6 +41,7 @@ const nextSteps = (server: string): string =>
     `  sbx mcp add ows-signer --command node --args ${quote(server)}`,
     "  sbx mcp load ows-signer --sandbox <your sandbox>",
     "If it is already loaded, unload it first with `sbx mcp unload`, or it keeps using the old token.",
+    'To use it without a sandbox, see "Without a sandbox" in the README first.',
   ].join("\n");
 
 /** Returns the exit code. */

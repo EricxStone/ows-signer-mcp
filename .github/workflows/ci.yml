@@ -14,8 +14,11 @@ concurrency:
 
 jobs:
   test:
-    # The signer supports macOS only.
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,3 +32,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      - name: Test the real Linux dialog and keyring
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zenity libsecret-tools gnome-keyring dbus xvfb xauth openbox xdotool
+          timeout 120 sh test/linux/run.sh

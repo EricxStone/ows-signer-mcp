@@ -1,4 +1,5 @@
-import { createKeychain, type SecurityRun } from "../../src/keychain.js";
+import { createKeychain } from "../../src/keychain.js";
+import type { SecretRun } from "../../src/secretCommand.js";
 import { Interrupted } from "../../src/cli/setup/errors.js";
 import { runSetup, type SetupDeps } from "../../src/cli/setup/run.js";
 import type { Terminal } from "../../src/cli/setup/terminal.js";
@@ -6,11 +7,13 @@ import { createSetupVault, type SetupVault } from "../../src/cli/setup/vault.js"
 
 export interface FakeSecurity {
   stored: string | undefined;
-  runs: SecurityRun[];
+  runs: SecretRun[];
   /** Makes storing do nothing, as when the user refuses Keychain access. */
   broken: boolean;
   /** Makes every read fail, as when the Keychain is locked. */
   locked?: boolean;
+  /** Makes a stored token look missing, as some locked Linux keyrings do. */
+  hidden?: boolean;
 }
 
 export interface SetupRun {
@@ -71,14 +74,14 @@ export async function setup(options: SetupOptions): Promise<SetupRun> {
   const keychain = createKeychain(root, async (run) => {
     security.runs.push(run);
     const token = /-w (\S+)\n$/.exec(run.input)?.[1];
-    if (token !== undefined && !security.broken && !security.locked) security.stored = token;
+    if (token !== undefined && !security.broken && !security.locked && !security.hidden) security.stored = token;
     if (run.args[0] !== "find-generic-password") return { code: 0, stdout: "" };
     if (security.locked) return { code: 51, stdout: "" };
-    return security.stored === undefined ? { code: 44, stdout: "" } : { code: 0, stdout: `${security.stored}\n` };
+    return security.stored === undefined || security.hidden ? { code: 44, stdout: "" } : { code: 0, stdout: `${security.stored}\n` };
   });
 
   const code = await runSetup({
-    platform: "darwin",
+    missingTools: [],
     nodeVersion: "22.21.1",
     interactive: true,
     terminal,

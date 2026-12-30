@@ -64,7 +64,7 @@ export function registerTools(server: McpServer, { store, wallet, submit, reject
   register(
     "ows_sign_transaction",
     "Request a signature for an unsigned mainnet transaction. Returns a requestId at once; poll ows_get_result. " +
-      "Small transfers and swaps to allowed addresses are signed automatically, anything else asks the user on their Mac. " +
+      "Small transfers and swaps to allowed addresses are signed automatically, anything else asks the user on their computer. " +
       "Nothing is broadcast. On EVM use type 2 (or 1): legacy transactions always ask. " +
       "On Solana only the lookup table in the user's rules is accepted.",
     signTransactionInput,
@@ -73,7 +73,7 @@ export function registerTools(server: McpServer, { store, wallet, submit, reject
 
   register(
     "ows_sign_typed_data",
-    "Request a signature for EIP-712 typed data. Always asks the user on their Mac. " +
+    "Request a signature for EIP-712 typed data. Always asks the user on their computer. " +
       "Returns a requestId at once; poll ows_get_result.",
     signTypedDataInput,
     ({ chain, typedData }) => accept({ kind: "typed_data", chain, payload: typedData }),

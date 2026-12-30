@@ -38,14 +38,14 @@ function revokeOthers(vault: SetupVault, keepToken: string | undefined): string[
 const stillActive = (ids: readonly string[]): string =>
   `These OWS keys are still active: ${ids.join(", ")}. The next successful setup revokes them.`;
 
-const SWITCHED = " The Keychain already holds the new token, so the signer will not work until setup succeeds. Run it again.";
+const switchedNote = (place: string): string =>
+  ` The ${place} already holds the new token, so the signer will not work until setup succeeds. Run it again.`;
 
 async function cleanUp({ vault, keychain }: TokenDeps, created: SetupToken | undefined): Promise<string> {
-  let held: string | undefined;
-  try {
-    held = await keychain.read();
-  } catch {
-    // Which key the Keychain holds is unknown, so touch only the one this run made.
+  const held = await keychain.read().catch(() => undefined);
+  if (held === undefined) {
+    // Unreadable, or it looks empty, as some locked keyrings do. An older key may still be in use,
+    // so touch only the one this run made.
     try {
       if (created) vault.revoke(created.id);
     } catch {
@@ -55,7 +55,7 @@ async function cleanUp({ vault, keychain }: TokenDeps, created: SetupToken | und
   }
   try {
     const failed = revokeOthers(vault, held);
-    const switched = created !== undefined && held === created.token ? SWITCHED : "";
+    const switched = created !== undefined && held === created.token ? switchedNote(keychain.place) : "";
     return `${switched}${failed.length > 0 ? ` ${stillActive(failed)}` : ""}`;
   } catch {
     return ` An OWS key named "${SETUP_NAME}" may still be active. The next successful setup revokes it.`;
@@ -87,7 +87,7 @@ async function issue(
   return token;
 }
 
-/** Leaves one live setup key, the one in the Keychain, whether it succeeds or fails. */
+/** Success leaves one live setup key. Failure never revokes a key that may still be in use. */
 export async function renewToken(wallet: OpenWallet, deps: TokenDeps): Promise<void> {
   let token: string;
   let created: SetupToken | undefined;
