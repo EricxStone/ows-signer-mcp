@@ -1,0 +1,89 @@
+{
+  "sol": {
+    "programId": "{program}",
+    "data": "0d9e0ddf5fd51c06404b4c00000000002343413d1e3d506762cb4ed1566c9ffea654eaf505f481653af566c35ee2cfd5",
+    "keys": [
+      {
+        "pubkey": "{state}",
+        "isSigner": false,
+        "isWritable": false
+      },
+      {
+        "pubkey": "{user}",
+        "isSigner": true,
+        "isWritable": true
+      },
+      {
+        "pubkey": "{user}",
+        "isSigner": false,
+        "isWritable": false
+      },
+      {
+        "pubkey": "{vault}",
+        "isSigner": false,
+        "isWritable": true
+      },
+      {
+        "pubkey": "11111111111111111111111111111111",
+        "isSigner": false,
+        "isWritable": false
+      }
+    ]
+  },
+  "usdc": {
+    "programId": "{program}",
+    "data": "0b9c60da27a3b413a0bb0d000000000019dc80c26eeac87893360af1879b1a31301d9f9af2c649f6c76954cf06256ca4",
+    "keys": [
+      {
+        "pubkey": "{state}",
+        "isSigner": false,
+        "isWritable": false
+      },
+      {
+        "pubkey": "{user}",
+        "isSigner": true,
+        "isWritable": true
+      },
+      {
+        "pubkey": "{user}",
+        "isSigner": false,
+        "isWritable": false
+      },
+      {
+        "pubkey": "{vault}",
+        "isSigner": false,
+        "isWritable": false
+      },
+      {
+        "pubkey": "{usdc}",
+        "isSigner": false,
+        "isWritable": false
+      },
+      {
+        "pubkey": "{userAccount}",
+        "isSigner": false,
+        "isWritable": true
+      },
+      {
+        "pubkey": "{vaultAccount}",
+        "isSigner": false,
+        "isWritable": true
+      },
+      {
+        "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "isSigner": false,
+        "isWritable": false
+      },
+      {
+        "pubkey": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+        "isSigner": false,
+        "isWritable": false
+      },
+      {
+        "pubkey": "11111111111111111111111111111111",
+        "isSigner": false,
+        "isWritable": false
+      }
+    ]
+  }
+}

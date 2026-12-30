@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+*.log
+.DS_Store
+.idea/
+.vscode/
+
+# Your own rules and wallet files live in ~/.config/ows-signer-mcp, never here
+/rules.json
+/wallet.json

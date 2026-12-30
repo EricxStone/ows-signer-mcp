@@ -1,0 +1,113 @@
+# ows-signer-mcp
+
+An MCP server for macOS that lets Claude Code in a Docker sandbox (`sbx`) sign small transactions with an [OWS](https://github.com/open-wallet-standard/core) wallet. The key stays on the Mac. The server only signs: it never broadcasts.
+
+Each transaction is decoded, then one of three things happens:
+
+- **Signed at once**, when it is a known shape, every address in it is on your allowed list, and it is within your limits.
+- **You are asked** in a macOS dialog showing what it does. Deny is the default, and no answer in 5 minutes means no.
+- **Refused**, when it cannot be read or is for another chain or account.
+
+Chains: Ethereum, Optimism, Base, Arbitrum, Solana and XRPL, mainnet only. Assets: the native coin and USDC. Typed data (EIP-712) and legacy EVM transactions always ask.
+
+## Requirements
+
+- macOS, Node 22.12 or later, and `sbx`
+- This folder must be **outside every folder a sandbox mounts**. The server runs with your full permissions, so a sandbox that can edit it can run code on your Mac.
+
+## Set up
+
+1. Install and build:
+
+   ```sh
+   npm install
+   npm run build
+   ```
+
+2. Run setup and answer its questions:
+
+   ```sh
+   npm run setup
+   ```
+
+   It creates or opens an OWS wallet, writes your rules file, and stores a 30-day token in the Keychain. Run it again to renew the token.
+
+3. If the wallet is new, back it up with the command setup prints. That command shows your passphrase and recovery phrase on screen.
+4. Send small amounts to the wallet. **Use a wallet made only for this.** Its balance is the most you can lose at any moment. USDC on XRPL also needs a trust line, which you approve in a dialog.
+5. Register the server with the two `sbx` commands setup prints. Registering makes it available to every sandbox that can attach host servers.
+
+A server that is already running keeps its old build and token. Run `sbx mcp unload ows-signer --sandbox NAME`, then `sbx mcp load ows-signer --sandbox NAME`. Restarting the sandbox is not enough.
+
+## Your rules
+
+Rules are in `~/.config/ows-signer-mcp/rules.json`. Setup writes the file, or you can copy `rules.example.json` there and edit it. Changes apply to the next request.
+
+| Setting | Meaning |
+|---|---|
+| `allowedAddresses` | One list for each of `evm`, `solana` and `xrpl`. An empty list means every request asks. |
+| `limits` | USD limits for signing without asking: amount and network fee per transaction, total per hour, and total until you reset. Setup suggests $1, $1, $10 and $50. There is no maximum, so set them to what you can afford to lose. A request must fit within all four. |
+| `chains` | The USDC contract or issuer on each chain. |
+| `solanaLookupTable` | Optional: `address` and all `entries`, in order. Transactions that use any other table are refused. Setup does not ask for it. |
+
+**Check every address against a source you trust.** Setup only checks the format. A listed address is allowed as a recipient, as a spender and as a contract to call. A listed Solana program gets the wallet's signature, so it can move everything in the wallet.
+
+`"*"` allows every address of that family, so whoever controls the sandbox can send your funds anywhere, up to the limits. It never covers zero addresses, Solana programs or lookup tables.
+
+## Tools
+
+| Tool | Input | Result |
+|---|---|---|
+| `ows_get_address` | none | The three addresses |
+| `ows_sign_transaction` | `chain`, `transaction` | `requestId` |
+| `ows_sign_typed_data` | `chain`, `typedData` | `requestId` |
+| `ows_get_result` | `requestId`, `waitSeconds` (0 to 20) | The status, then the signed transaction |
+
+Send unsigned transactions: EVM as `0x` hex, Solana as base64 of the full transaction with empty signatures, XRPL as binary-codec hex without `SigningPubKey`. Results are kept for 10 minutes.
+
+## Everything has started asking
+
+You have probably reached your total limit (`totalUsd`). Read `~/.local/state/ows-signer-mcp/decisions.jsonl` first. If every automatic signature in it is yours, run:
+
+```sh
+npm run reset-budget
+```
+
+## If you suspect misuse
+
+Do not top up the wallet. Signatures already given out stay valid whatever you do to the token, the limits or the server. Run setup with a **new wallet name**. The signer then uses only the new wallet, so to move what is left, import the old wallet's recovery phrase into another wallet app. Never fund the old one again.
+
+## After every sbx upgrade
+
+The design relies on a sandbox being unable to change how this server starts. That was tested on sbx 0.57.0 only. Before using the signer on another version, test again:
+
+1. Register a harmless stdio server that logs its arguments, folder and environment when it starts.
+2. From a throwaway sandbox, call the gateway's `mcp-config-set` tool for it with `args`, `command`, `cwd` and `env` values, such as `NODE_OPTIONS`.
+3. Force a restart with `sbx mcp unload` and `sbx mcp load`, and again by killing the server.
+4. Compare the logs. If anything you set shows up, unload this signer and stop using it.
+
+## Known risks
+
+- A hostile agent can get automatic signatures up to your hourly limit every hour, and up to your total limit before you reset. Higher limits mean a bigger possible loss. The nested calls of a router transaction are not checked, so they can send funds anywhere.
+- The limits cover signing, not spending. Signatures can be saved up and sent together later, even after a top-up. EVM signatures do not expire.
+- A contract you call can take more than the signed amount if the wallet has already approved it for more. A USDC approval to an allowed address is signed without asking when it is under your amount limit, and stays usable until you revoke it. With `"*"`, that can be any address. Do not approve large amounts, and revoke old approvals.
+- With `"*"`, a native transfer that carries 32 bytes of data may be a call to an old contract.
+- A deposit without the memo its service needs can be signed and then never credited.
+- A deposit is not matched to its order, so an automatic deposit can pay for someone else's order.
+- Code you run on this Mac, including code a sandbox edited, could change this project or your rules, or read the Keychain token. With the vault file, the token can unlock the wallet.
+- A Solana lookup table can be extended after you copy it. Transactions that use its new entries are refused.
+- Swaps on Ethereum mainnet often ask, because the fee can pass your fee limit ($1 by default).
+- On Optimism and Base, the fee shown leaves out the L1 data fee, usually cents.
+- Deleting the budget file resets the totals.
+
+## Development
+
+```sh
+npm test
+npm run typecheck
+```
+
+Tests use throwaway wallets and made-up addresses, and never open your vault or Keychain.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
