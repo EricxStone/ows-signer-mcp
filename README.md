@@ -1,6 +1,6 @@
 # ows-signer-mcp
 
-An MCP server for macOS that lets Claude Code in a Docker sandbox (`sbx`) sign small transactions with an [OWS](https://github.com/open-wallet-standard/core) wallet. The key stays on the Mac. The server only signs: it never broadcasts.
+An MCP server for macOS that lets Claude Code sign small transactions with an [OWS](https://github.com/open-wallet-standard/core) wallet, without giving it the key. Claude Code can run in a Docker sandbox (`sbx`, recommended) or directly on the Mac. The server only signs: it never broadcasts.
 
 Each transaction is decoded, then one of three things happens:
 
@@ -12,8 +12,9 @@ Chains: Ethereum, Optimism, Base, Arbitrum, Solana and XRPL, mainnet only. Asset
 
 ## Requirements
 
-- macOS, Node 22.12 or later, and `sbx`
-- This folder must be **outside every folder a sandbox mounts**. The server runs with your full permissions, so a sandbox that can edit it can run code on your Mac.
+- macOS and Node 22.12 or later
+- Optional: `sbx`, to keep the agent away from your files
+- This folder must be **outside every folder the agent can write to**, including folders a sandbox mounts. The server runs with your full permissions, so an agent that can edit it can run code on your Mac.
 
 ## Set up
 
@@ -34,9 +35,46 @@ Chains: Ethereum, Optimism, Base, Arbitrum, Solana and XRPL, mainnet only. Asset
 
 3. If the wallet is new, back it up with the command setup prints. That command shows your passphrase and recovery phrase on screen.
 4. Send small amounts to the wallet. **Use a wallet made only for this.** Its balance is the most you can lose at any moment. USDC on XRPL also needs a trust line, which you approve in a dialog.
-5. Register the server with the two `sbx` commands setup prints. Registering makes it available to every sandbox that can attach host servers.
+5. Register the server, in one of two ways:
+   - **With `sbx`:** run the two commands setup prints. Registering makes it available to every sandbox that can attach host servers.
+   - **Directly on the Mac:** run this in the project where you want it, after reading [Without a sandbox](#without-a-sandbox):
 
-A server that is already running keeps its old build and token. Run `sbx mcp unload ows-signer --sandbox NAME`, then `sbx mcp load ows-signer --sandbox NAME`. Restarting the sandbox is not enough.
+     ```sh
+     claude mcp add ows-signer -- node /path/to/ows-signer-mcp/dist/index.js
+     ```
+
+A server that is already running keeps its old build and token. With `sbx`, run `sbx mcp unload ows-signer --sandbox NAME`, then `sbx mcp load ows-signer --sandbox NAME`; restarting the sandbox is not enough. On the Mac, restart Claude Code.
+
+## Without a sandbox
+
+The signer still helps: the agent gets signatures instead of a key, every request is decoded and checked, and anything unusual asks you. How well it holds against a hijacked agent depends on what else that agent can reach. In an `sbx` sandbox your files are out of reach. On the Mac they are not, unless you restrict Claude Code:
+
+- The vault (`~/.ows`) together with the Keychain token can unlock the wallet, which skips the rules and the dialog.
+- Your rules, the budget file and this project decide what is signed without asking.
+
+Limiting Claude Code to a project folder is not enough by itself: its file rules do not stop every shell command, and its Bash sandbox lets commands read most files by default. Use both, in `~/.claude/settings.json`:
+
+```json
+{
+  "permissions": {
+    "deny": [
+      "Read(~/.ows/**)",
+      "Edit(~/.ows/**)",
+      "Edit(~/.config/ows-signer-mcp/**)",
+      "Edit(~/.local/state/ows-signer-mcp/**)",
+      "Edit(~/path/to/ows-signer-mcp/**)",
+      "Bash(security *)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false
+  }
+}
+```
+
+Merge this into the settings you have, and check that `sandbox.excludedCommands` is empty. These settings follow the [Claude Code docs](https://code.claude.com/docs/en/sandboxing) but have not been tested with this signer. Hooks and other local MCP servers run outside that sandbox, so one that can read files or run commands can still reach the wallet.
 
 ## Your rules
 
@@ -77,6 +115,8 @@ npm run reset-budget
 Do not top up the wallet. Signatures already given out stay valid whatever you do to the token, the limits or the server. Run setup with a **new wallet name**. The signer then uses only the new wallet, so to move what is left, import the old wallet's recovery phrase into another wallet app. Never fund the old one again.
 
 ## After every sbx upgrade
+
+Skip this if you do not use `sbx`.
 
 The design relies on a sandbox being unable to change how this server starts. That was tested on sbx 0.57.0 only. Before using the signer on another version, test again:
 
